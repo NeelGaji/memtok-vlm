@@ -4,7 +4,7 @@
 module purge 2>/dev/null || true
 module load anaconda3/2024.02 2>/dev/null || module load anaconda3 2>/dev/null || true
 source "$(conda info --base)/etc/profile.d/conda.sh"
-conda activate memtok
+conda activate "${MEMTOK_ENV:-$SCRATCH/envs/memtok}"   # env lives on scratch (home quota is small)
 
 export MEMTOK_ROOT=${MEMTOK_ROOT:-$SCRATCH/memtok}
 export HF_HOME=$MEMTOK_ROOT/hf_cache

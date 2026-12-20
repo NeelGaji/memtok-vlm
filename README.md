@@ -11,7 +11,7 @@ Code lives here; data, features, checkpoints live under `$MEMTOK_ROOT` (default 
 ```bash
 git clone https://github.com/NeelGaji/memtok-vlm.git && cd memtok-vlm
 module load anaconda3            # or your cluster's conda module
-conda create -n memtok python=3.10 -y && conda activate memtok
+conda create -p $SCRATCH/envs/memtok python=3.10 -y && conda activate $SCRATCH/envs/memtok
 pip install -r requirements.txt
 python -c "import memtok; print('ok')"
 pytest -q tests                  # 17 tests, CPU only, tiny random Qwen (no downloads)
