@@ -13,3 +13,4 @@ numpy<2.3
 pyyaml
 wandb
 pytest
+matplotlib
