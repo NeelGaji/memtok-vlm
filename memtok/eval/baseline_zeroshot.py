@@ -25,8 +25,7 @@ from memtok.eval.metrics import score_rows
 
 DEFAULT_PROMPT = (
     "These are {n} frames from a video recorded by a robot yesterday while it navigated a house and picked "
-    "and placed objects. The frames shown have indices {indices} (out of 0-95); each frame's index is also "
-    "printed in its top-left corner.\nQuestion: {question}\nAnswer only with the list of frame indices the robot "
+    "and placed objects. The frames shown have indices {indices} (out of 0-95).\nQuestion: {question}\nAnswer only with the list of frame indices the robot "
     "should move to, in the format [[i, j], [k]] with one inner list per goal."
 )
 MAX_PIXELS = 360 * 420

@@ -14,7 +14,7 @@ import torch
 
 from memtok import paths
 from memtok.data.dataset import MemTokDataset
-from memtok.eval.generate import greedy_answer
+from memtok.eval.generate import greedy_answers
 from memtok.eval.metrics import score_rows
 
 RUNS_COLS = ["run_name", "branch", "git_sha", "config", "seed", "M", "compressor", "stage", "train_rows", "split",
@@ -33,23 +33,23 @@ def split_name(split: str) -> str:
 
 
 @torch.no_grad()
-def run_eval(model, split, out_dir, max_new_tokens=64, max_rows=0, log_every=100):
+def run_eval(model, split, out_dir, max_new_tokens=64, max_rows=0, log_every=100, batch_size=32):
     model.eval()
     ds = MemTokDataset(split_path(split), model.builder, model.cfg["data"]["num_frames"], with_answer=False, max_rows=max_rows)
     name = split_name(split)
     out_dir = Path(out_dir)
     preds, ctx = [], 0
     t0 = time.time()
-    for i in range(len(ds)):
-        x = ds[i]
-        ctx += len(x["input_ids"])
-        b = model.builder.collate([x])
-        out = greedy_answer(model, b, max_new_tokens)
-        r = ds.rows[i]
-        preds.append({"uid": r["uid"], "task_id": r.get("task_id"), "category": r.get("category"),
-                      "ground_truth": r["answer"], "model_output": out, "question": r["question"], "ep_id": r["ep_id"]})
-        if log_every and (i + 1) % log_every == 0:
-            print(f"[eval {name}] {i+1}/{len(ds)}  {time.time()-t0:.0f}s  last={out!r}", flush=True)
+    for start in range(0, len(ds), batch_size):
+        items = [ds[i] for i in range(start, min(start + batch_size, len(ds)))]
+        ctx += sum(len(x["input_ids"]) for x in items)
+        outputs = greedy_answers(model, model.builder.collate(items), max_new_tokens)
+        for i, out in zip(range(start, start + len(items)), outputs):
+            r = ds.rows[i]
+            preds.append({"uid": r["uid"], "task_id": r.get("task_id"), "category": r.get("category"),
+                          "ground_truth": r["answer"], "model_output": out, "question": r["question"], "ep_id": r["ep_id"]})
+        if log_every and len(preds) // log_every != (len(preds) - len(items)) // log_every:
+            print(f"[eval {name}] {len(preds)}/{len(ds)}  {time.time()-t0:.0f}s  last={out!r}", flush=True)
     metrics = score_rows(preds)
     metrics["visual_tokens"] = model.builder.n_mem
     metrics["total_context_tokens"] = ctx / max(len(ds), 1)

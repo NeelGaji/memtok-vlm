@@ -78,3 +78,16 @@ def test_kv_decode_matches_full_forward():
             ref.append(nxt)
             ids = ids + [nxt]
     assert ref == gen_ids
+
+
+def test_batched_decode_matches_single():
+    """Batched left-aligned decoding must reproduce one-at-a-time greedy outputs, despite different prompt lengths."""
+    from memtok.eval.generate import greedy_answers
+
+    m = tiny_model(tiny_cfg())
+    m.eval()
+    feats = random_batch(m, 3)["feats"]
+    questions = ["q?", "a much longer question about the kettle?", "where?"]
+    items = [{**m.builder.encode(q, None), "feats": feats[i]} for i, q in enumerate(questions)]
+    singles = [greedy_answer(m, m.builder.collate([x]), max_new_tokens=8) for x in items]
+    assert greedy_answers(m, m.builder.collate(items), max_new_tokens=8) == singles
