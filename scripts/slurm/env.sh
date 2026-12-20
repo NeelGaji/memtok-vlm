@@ -3,7 +3,11 @@
 # `singularity exec --nv --overlay ...` wrapper (see README "HPC setup").
 module purge 2>/dev/null || true
 module load anaconda3/2024.02 2>/dev/null || module load anaconda3 2>/dev/null || true
-source "$(conda info --base)/etc/profile.d/conda.sh"
+if [ -f "$SCRATCH/miniforge3/etc/profile.d/conda.sh" ]; then
+  source "$SCRATCH/miniforge3/etc/profile.d/conda.sh"
+else
+  source "$(conda info --base)/etc/profile.d/conda.sh"
+fi
 conda activate "${MEMTOK_ENV:-$SCRATCH/envs/memtok}"   # env lives on scratch (home quota is small)
 
 export MEMTOK_ROOT=${MEMTOK_ROOT:-$SCRATCH/memtok}
