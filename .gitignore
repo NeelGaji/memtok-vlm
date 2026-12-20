@@ -7,7 +7,7 @@ __pycache__/
 *.zip
 wandb/
 runs/
-features/
+/features/
 hf_cache/
 slurm-*.out
 logs/*
