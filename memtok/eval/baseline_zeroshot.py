@@ -49,7 +49,7 @@ def main():
     run_dir.mkdir(parents=True, exist_ok=True)
     model = Qwen2_5_VLForConditionalGeneration.from_pretrained(a.model, torch_dtype=torch.bfloat16,
                                                                attn_implementation="sdpa").cuda().eval()
-    proc = AutoProcessor.from_pretrained(a.model)
+    proc = AutoProcessor.from_pretrained("Qwen/Qwen2.5-VL-3B-Instruct")
     rows = read_jsonl(split_path(a.split))
     if a.max_rows:
         rows = rows[: a.max_rows]
