@@ -1,1 +1,2 @@
 run_name,branch,git_sha,config,seed,M,compressor,stage,train_rows,split,exact_acc,relaxed_acc,parse_fail_rate,visual_tokens,total_context_tokens,train_hours,gpu
+gate-s0,main,8e19588,configs/gate.yaml,0,4,perceiver,1,1000,gate_heldout_200,0.02,0.053876482213438735,0.73,384,870.215,0.122,NVIDIA A100-SXM4-40GB

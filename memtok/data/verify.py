@@ -34,11 +34,15 @@ def pick(cols, key):
     return None
 
 
+ANNOTATIONS_REPO = "yali30/findingdory-subsampled-96"
+NOT_IN_VIDEO = [[-1]]
+
+
 def load_annotations():
     import datasets
 
-    ann_dir = paths.hf_dir() / "findingdory"
-    ds = datasets.load_dataset(str(ann_dir)) if ann_dir.exists() else datasets.load_dataset("yali30/findingdory")
+    ann_dir = paths.hf_dir() / ANNOTATIONS_REPO.split("/")[-1]
+    ds = datasets.load_dataset(str(ann_dir)) if ann_dir.exists() else datasets.load_dataset(ANNOTATIONS_REPO)
     out = {}
     for name in ds:
         split = "val" if name.startswith("val") else ("train" if name.startswith("train") else name)
@@ -102,14 +106,18 @@ def main():
 
     rep += ["", "## Check 1: answers parse and indices in 0..95", ""]
     for split, rows in all_rows.items():
-        bad_parse = [r["uid"] for r in rows if not parse_list_string(r["answer"])]
-        idx = [i for r in rows for g in parse_list_string(r["answer"]) for i in g]
+        parsed = {r["uid"]: parse_list_string(r["answer"]) for r in rows}
+        bad_parse = [uid for uid, goals in parsed.items() if not goals]
+        not_in_video = [r for r in rows if parsed[r["uid"]] == NOT_IN_VIDEO]
+        idx = [i for goals in parsed.values() if goals != NOT_IN_VIDEO for g in goals if g != [-1] for i in g]
         out_of_range = sum(1 for i in idx if not 0 <= i <= 95)
         good = not bad_parse and out_of_range == 0
         ok &= good
         rep.append(f"- [{'x' if good else ' '}] {split}: {len(rows)} rows, parse failures {len(bad_parse)} "
                    f"(e.g. {bad_parse[:3]}), indices min {min(idx) if idx else None} max {max(idx) if idx else None}, "
                    f"out of range {out_of_range}")
+        tasks = Counter(r["task_id"] for r in not_in_video).most_common()
+        rep.append(f"  - `[[-1]]` (target not in video, kept as a valid answer): {len(not_in_video)} rows; by task {tasks}")
         sample = [r["answer"] for r in rows[:3]]
         rep.append(f"  - answer string examples (exact format matters for exact match): {sample}")
 

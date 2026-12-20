@@ -161,12 +161,12 @@ class MemTokModel(nn.Module):
             m = batch["question_mask"].to(dev).float()[..., None]
             qbias = (q * m).sum(1) / m.sum(1).clamp_min(1.0)
         feats = batch["feats"].to(dev, non_blocking=True)
+        if self.blind:
+            feats = torch.zeros_like(feats)
         with self._autocast():
             mem, aux = self.encoder(feats.float() if dev.type != "cuda" else feats.to(torch.bfloat16), qbias)
         B, T, M, D = mem.shape
         mem = mem.reshape(B, T * M, D).to(emb.dtype)
-        if self.blind:
-            mem = torch.zeros_like(mem)
         mask = ids == self.builder.mem_id
         assert int(mask.sum()) == B * T * M, f"placeholders {int(mask.sum())} != {B}x{T}x{M}"
         emb = emb.masked_scatter(mask[..., None], mem)

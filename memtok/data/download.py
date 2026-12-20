@@ -3,8 +3,8 @@
     python -m memtok.data.download                 # QA annotations (parent) + 96-frame videos
     python -m memtok.data.download --skip_videos   # annotations only
 
-Annotations come from the parent repo (yali30/findingdory) with its 32 GB videos.zip skipped;
-videos come from yali30/findingdory-subsampled-96. Zips are unpacked under $MEMTOK_ROOT/videos_raw/.
+Annotations and videos both come from yali30/findingdory-subsampled-96: the parent repo's answers
+use original long-video frame indices, while the subsampled repo's answers are positions 0..95. Zips are unpacked under $MEMTOK_ROOT/videos_raw/.
 """
 import argparse
 import os
@@ -36,7 +36,7 @@ def main():
     from huggingface_hub import snapshot_download
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("--annotations", default="yali30/findingdory")
+    ap.add_argument("--annotations", default="yali30/findingdory-subsampled-96")
     ap.add_argument("--dataset", default="yali30/findingdory-subsampled-96")
     ap.add_argument("--skip_videos", action="store_true")
     a = ap.parse_args()
