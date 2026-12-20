@@ -1,5 +1,6 @@
 # Pinned per spec "Rules for coding agents" (Python 3.10). Do not upgrade transformers mid-project.
 torch==2.6.0
+torchvision==0.21.0
 transformers==4.51.0
 peft>=0.14,<0.16
 qwen-vl-utils==0.0.8
