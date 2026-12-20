@@ -1,0 +1,1 @@
+run_name,branch,git_sha,config,seed,M,compressor,stage,train_rows,split,exact_acc,relaxed_acc,parse_fail_rate,visual_tokens,total_context_tokens,train_hours,gpu

@@ -1,0 +1,5 @@
+# Gate rescue (spec "Risks": frozen LLM cannot read soft tokens -> try stage 2 directly on gate data once).
+inherit: gate.yaml
+stages: [2]
+stage2:
+  epochs: 3

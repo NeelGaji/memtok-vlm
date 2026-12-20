@@ -1,0 +1,2 @@
+inherit: base.yaml
+compressor: {num_queries: 16}

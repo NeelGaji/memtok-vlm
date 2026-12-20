@@ -1,0 +1,2 @@
+inherit: base.yaml
+aux: {weight: 0.1}

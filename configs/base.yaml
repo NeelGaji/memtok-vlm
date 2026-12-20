@@ -1,0 +1,55 @@
+# Defaults every config inherits. Base = E-main (perceiver, M=4, tags + timestep emb, query-blind).
+model:
+  name: Qwen/Qwen2.5-VL-3B-Instruct
+  dtype: bfloat16
+  attn_implementation: sdpa        # flash_attention_2 if installed
+  gradient_checkpointing: true
+data:
+  features_dir: ${MEMTOK_ROOT}/features
+  train_split: data/splits/train_16k.jsonl
+  eval_split: data/splits/val_eval_1k.jsonl
+  num_frames: 96
+  max_train_rows: 0                # 0 = all rows of train_split
+  num_workers: 6
+compressor:
+  type: perceiver                  # perceiver | meanpool | identity
+  num_queries: 4                   # M
+  width: 1024
+  depth: 2
+  heads: 8
+  query_aware: false
+temporal:
+  text_tags: true
+  timestep_embedding: true
+aux:
+  weight: 0.0
+  temperature: 0.07
+  proj_dim: 256
+blind: false                       # true = memory tokens replaced by zeros
+stages: [1, 2]                     # which stages to run
+stage1:
+  epochs: 1
+  lr: 1.0e-4
+stage2:
+  epochs: 1
+  lr_compressor: 5.0e-5
+  lr_lora: 1.0e-4
+  lora: {r: 16, alpha: 32, dropout: 0.05}
+optim:
+  name: adamw
+  weight_decay: 0.01
+  betas: [0.9, 0.95]
+  warmup_ratio: 0.03
+  schedule: cosine
+  grad_clip: 1.0
+batch:
+  per_device: 4
+  grad_accum: 4                    # effective 16 on 1 GPU
+log:
+  every_n_steps: 10
+  wandb_project: memtok-vlm
+eval:
+  max_new_tokens: 64
+  every_n_steps: 0                 # 0 = only at end of each stage
+  heldout_loss: true               # also log mean loss on eval_split (cheap, no decoding)
+  generate: true                   # decode + score eval_split at the end

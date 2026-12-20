@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+*.pt
+*.safetensors
+*.mp4
+*.zip
+wandb/
+runs/
+features/
+hf_cache/
+slurm-*.out
+logs/*
+!logs/.gitkeep

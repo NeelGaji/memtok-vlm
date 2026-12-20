@@ -1,0 +1,9 @@
+inherit: base.yaml
+data:
+  train_split: data/splits/gate_train_1k.jsonl
+  eval_split: data/splits/gate_heldout_200.jsonl
+stages: [1]
+stage1:
+  epochs: 3
+eval:
+  generate: true
