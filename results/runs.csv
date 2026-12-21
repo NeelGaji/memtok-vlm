@@ -1,2 +1,8 @@
 run_name,branch,git_sha,config,seed,M,compressor,stage,train_rows,split,exact_acc,relaxed_acc,parse_fail_rate,visual_tokens,total_context_tokens,train_hours,gpu
 gate-s0,main,8e19588,configs/gate.yaml,0,4,perceiver,1,1000,gate_heldout_200,0.02,0.053876482213438735,0.73,384,870.215,0.122,NVIDIA A100-SXM4-40GB
+gate-s0,main,f734c3a,configs/gate.yaml,0,4,perceiver,1,1000,gate_heldout_200,0.02,0.26707609550864025,0.415,384,870.215,0.122,NVIDIA A100-SXM4-40GB
+b0-16,main,46fb1d1,Qwen/Qwen2.5-VL-3B-Instruct,,,video-16f,,0,val_eval_1k,0.0,4.837591602297485e-05,0.004,1536.0,1714.216,,NVIDIA A100-SXM4-40GB
+main-s0,main,46fb1d1,configs/main.yaml,0,4,perceiver,2,16038,val_eval_1k,0.059,0.4010901957263962,0.119,384,870.216,1.864,NVIDIA A100-SXM4-40GB
+cblind-s0,main,46fb1d1,configs/ctrl_blind.yaml,0,4,perceiver-blind,2,16038,val_eval_1k,0.036,0.27785686327924963,0.491,384,870.216,1.863,NVIDIA A100-SXM4-40GB
+pool-s0,main,46fb1d1,configs/abl_meanpool.yaml,0,4,meanpool,2,16038,val_eval_1k,0.067,0.3574943109092932,0.058,384,870.216,1.829,NVIDIA A100-SXM4-40GB
+b1,main,46fb1d1,yali30/findingdory-qwen2.5-VL-3B-finetuned,,,video-96f,,0,val_eval_1k,0.167,0.5191943796813459,0.0,9216.0,9258.216,,NVIDIA A100-SXM4-40GB
