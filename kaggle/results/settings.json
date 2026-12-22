@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "base": "Qwen/Qwen2.5-VL-3B-Instruct",
+  "train": 1024,
+  "validation": 128,
+  "split": "d7fc6f66e358d6246dc2c723d43b70656452fa4d3cb53bf8cf94e7a316e57b9c",
+  "ranking_seeds": [
+    0,
+    1,
+    2
+  ],
+  "epochs": 5,
+  "wrong_video": "next validation episode in sorted order",
+  "gen_seed": 0,
+  "gen_format": "inclusive ranges separated by commas, semicolons between goals",
+  "gen_epochs": 1,
+  "gen_cap": 192,
+  "gen_accumulation": 4,
+  "gen_lora_rank": 8,
+  "gen_lora_alpha": 16,
+  "gen_encoder_lr": 0.0002,
+  "gen_lora_lr": 0.0001
+}
