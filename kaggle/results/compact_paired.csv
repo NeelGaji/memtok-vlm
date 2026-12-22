@@ -1,0 +1,5 @@
+metric,comparison,delta,low,high,n,episodes
+exact,compact_perceiver minus compact_blind,0.0,0.0,0.0,128,20
+exact,compact_perceiver minus compact_perceiver_wrong,0.0,0.0,0.0,128,20
+relaxed,compact_perceiver minus compact_blind,0.015611438924223054,-0.009844737698691874,0.05056908657118457,128,20
+relaxed,compact_perceiver minus compact_perceiver_wrong,0.010177479522579531,-0.006674734972260988,0.03440428254625055,128,20

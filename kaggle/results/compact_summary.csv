@@ -1,0 +1,4 @@
+name,exact,relaxed,parse_fail,capped,predicted_ids,true_ids
+compact_blind,0.0,0.1253189796566155,0.0,0.0,17.453125,17.1015625
+compact_perceiver,0.0,0.14093041858083857,0.0,0.0,18.6640625,17.1015625
+compact_perceiver_wrong,0.0,0.13075293905825905,0.0,0.0,18.9375,17.1015625
