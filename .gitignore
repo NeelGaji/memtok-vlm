@@ -12,3 +12,4 @@ hf_cache/
 slurm-*.out
 logs/*
 !logs/.gitkeep
+.ipynb_checkpoints/
