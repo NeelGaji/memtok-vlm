@@ -12,14 +12,14 @@
 \captionsetup{font=small, labelfont=bf}
 
 \title{\textbf{memtok-vlm: How Much Visual Memory Does a VLM Need\\to Find Frames in a Robot's Day?}}
-\author{Neel Gajiwala\\NYU Tandon, Deep Learning Project 3\\\url{https://github.com/NeelGaji/memtok-vlm}}
+\author{Neel Gajiwala \and Vraj Shah\\NYU Tandon, Deep Learning Project 3\\\url{https://github.com/NeelGaji/memtok-vlm}}
 \date{December 22, 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-We compress the visual memory of Qwen2.5-VL-3B on the FindingDory benchmark, where a model watches 96 frames of a robot's day and must answer with the frame indices the robot should return to. A small Perceiver squeezes each frame's 64 vision tokens into $M$ memory tokens, and a LoRA-tuned LLM answers from that compressed history. With 384 visual tokens per question (24 times fewer than the authors' fine-tuned model) we keep 61\% of its frame-overlap IoU and 63\% of its first-frame hit rate, and a blind control that sees no pixels scores 3.5 times lower, so the memory carries real visual content. Three results did not go the way we expected. A learned compressor is no better than mean-pooling. Accuracy is flat from $M=1$ to $M=16$, so one token per frame (96 visual tokens, about 1\% of the baseline) works as well as sixteen. And the benchmark's relaxed metric can be gamed: a model with no visual input scores higher on it than our main model by predicting long spans of frames. We report span-aware metrics alongside the official ones and show that temporal questions lose the most under compression.
+We compress the visual memory of Qwen2.5-VL-3B on the FindingDory benchmark, where a model watches 96 frames of a robot's day and must answer with the frame indices the robot should return to. A small Perceiver squeezes each frame's 64 vision tokens into $M$ memory tokens, and a LoRA-tuned LLM answers from that compressed history. With 384 visual tokens per question (24 times fewer than the authors' fine-tuned model) we keep 61\% of its frame-overlap IoU and 63\% of its first-frame hit rate, and a blind control that sees no pixels scores 3.5 times lower, so the memory carries real visual content. Three results did not go the way we expected. A learned compressor is no better than mean-pooling. Accuracy is flat from $M=1$ to $M=16$, so one token per frame (96 visual tokens, about 1\% of the baseline) works as well as sixteen. And the benchmark's relaxed metric can be gamed: a model with no visual input scores higher on it than our main model by predicting long spans of frames. We report span-aware metrics alongside the official ones and show that temporal questions lose the most under compression. A separate frame-ranking study on Kaggle reproduces the pooling and token-count results, shows that the uncompressed 64-token grid is no better than 4 tokens, and finds that conditioning the compressor on the question is the only change that helps.
 \end{abstract}
 
 \section{Introduction}
@@ -34,6 +34,7 @@ Our contributions are:
   \item Controls that show where the accuracy comes from: a blind model with zeroed input features, a mean-pool compressor, and a sweep over $M \in \{1, 4, 16\}$. The learned compressor matches mean-pooling, and token count barely matters in this range.
   \item A metric finding. FindingDory's relaxed accuracy rewards wide predictions; the blind control predicts 44 frames on average against about 9 true frames and beats our main model on that metric. We add two span-aware metrics, IoU and first-frame hit, that put the models in the order one would expect.
   \item A failure analysis by question type. Temporal questions keep only 46\% of the baseline's IoU, against 76\% for multi-goal questions.
+  \item A complementary frame-ranking study (Section~\ref{sec:kaggle}) that covers the controls we could not run in the generative setting: an uncompressed grid, no timestep signal, and a question-conditioned compressor.
 \end{itemize}
 
 \section{Related work}
@@ -131,22 +132,58 @@ On the 509 questions where all four trained models produce a parseable answer, t
 
 Batched greedy decoding is 15 times faster than decoding one question at a time, but it is not bit-identical in bf16: on 200 held-out questions, 145 outputs matched exactly and the rest diverged late in long answers, where the top two tokens are nearly tied. Scores moved by at most one point (exact 0.020 vs 0.025, relaxed 0.267 vs 0.276). All our models are scored with the same batched decoder, so comparisons between them are fair, but differences below about one point are within decoding noise and we do not claim them.
 
+\section{Complementary ranking experiments}
+\label{sec:kaggle}
+
+The second author ran a separate study on Kaggle (two T4 GPUs) with the same compressor design and frozen Qwen2.5-VL features, but a different task head: instead of generating the answer, a ranker scores every frame and the top frames are compared with the goals. It trains on 3,979 questions from 80 episodes and evaluates on 1,113 questions from 20 other episodes, with three seeds and an episode-level paired bootstrap. Questions with a \texttt{[-1]} goal are excluded. Because the task, subset and metrics differ, these numbers are not comparable with Table~\ref{tab:main}; we use them for the direction and significance of effects. Code and outputs are in \texttt{kaggle/} in the repository.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrccc}
+\toprule
+Compressor & Tokens per frame & Hit@1 & Recall@8 & All goals@8 \\
+\midrule
+Full spatial grid (no compression) & 64 & 37.1\% & 21.6\% & 65.1\% \\
+Mean pooling & 4 & 37.7\% & 20.8\% & 66.1\% \\
+Perceiver & 4 & 36.8\% & 20.2\% & 64.5\% \\
+Perceiver & 1 / 16 & 36.7\% / 36.7\% & 20.5\% / 20.4\% & 65.3\% / 63.6\% \\
+Perceiver, no timestep embedding & 4 & 37.1\% & 20.6\% & 66.1\% \\
+Perceiver, features from a different video & 4 & 18.2\% & 9.8\% & 47.0\% \\
+Question-conditioned Perceiver & 4 & \textbf{42.6\%} & \textbf{23.4\%} & \textbf{72.8\%} \\
+\bottomrule
+\end{tabular}
+\caption{Frame ranking on 1,113 questions from 20 held-out episodes, mean of three seeds. Hit@1: the top-ranked frame lies in some goal. Recall@8: share of relevant frames in the top 8. All goals@8: every goal has a frame in the top 8.}
+\label{tab:kaggle}
+\end{table}
+
+Four results stand out (Table~\ref{tab:kaggle}).
+\begin{itemize}
+  \item \textbf{Compression costs nothing in this setting.} The uncompressed 64-token grid scores 37.1\% Hit@1 against 36.8\% for the 4-token Perceiver. This is the control our generative study lacked, and it supports reading the gap to B1 in Table~\ref{tab:main} as a cost of our smaller training recipe and lower resolution rather than of compression itself.
+  \item \textbf{Pooling and token count replicate.} Mean pooling matches the Perceiver, and $M=1$, 4 and 16 are within 0.2 points of each other, as in the generative runs.
+  \item \textbf{The timestep embedding is not used.} Removing it changes Hit@1 by $+0.2$ points (95\% interval $-2.3$ to $+2.6$). Frame order seems to come from token position alone, which may also explain why temporal questions suffer most in Figure~\ref{fig:main}.
+  \item \textbf{Conditioning on the question is the only change that helps.} A Perceiver whose queries see the question gains 5.8 points Hit@1 (interval 2.4 to 9.1) and 8.2 points All goals@8. The price is that the memory can no longer be written once: the full features must be kept and compressed again for every question.
+\end{itemize}
+Swapping in another episode's features costs 18.6 points (interval $-22.5$ to $-14.5$), the ranking counterpart of our blind control.
+
+\textbf{A small generative pilot does not separate the conditions.} The same study also trained the generative model on 1,024 questions for one epoch and scored 128 questions with one seed. Exact match was zero everywhere, and relaxed accuracy was 14.1\% with the correct video, 13.1\% with a different video and 12.5\% blind, with paired intervals that include zero. This does not contradict the 3.5-fold gap in Table~\ref{tab:main}: with 16 times less training data and 128 evaluation questions the pilot sits at the scale of our gate run, where the visual signal showed up in the loss but not yet in generated answers, and relaxed accuracy is the metric least able to separate the models (Section~\ref{sec:metric}).
+
 \section{Limitations and deviations from the plan}
 
 \begin{itemize}
   \item \textbf{Blind control definition.} The proposal defined the blind control as replacing memory tokens with zeros. With the LLM frozen in stage 1 that leaves no trainable parameter on the loss path, so training fails. We instead zero the compressor's input features, which keeps its learned queries, biases and timestep embedding trainable. This is a stricter test of whether visual content is used.
   \item \textbf{Single seeds.} The $M$ sweep and the blind control use one seed. The $M=1$ and $M=16$ differences from $M=4$ are within the three-seed spread at $M=4$, so we read the sweep as flat rather than ranking its points.
   \item \textbf{B1 input pipeline.} The authors' evaluation passes the video file at one frame per second; we pass the 96 decoded frames as a frame list with the same pixel budget and prompt. Our B1 numbers may therefore differ somewhat from the paper's.
-  \item \textbf{Runs not completed.} The uncompressed control (64 tokens per frame with our recipe), the query-aware compressor, the temporal-signal ablation and the auxiliary contrastive loss from the proposal were not run within the deadline. Without the uncompressed control we cannot separate the cost of compression from the cost of our smaller training recipe; the gap to B1 bundles both.
+  \item \textbf{Controls split across two setups.} The uncompressed control, the temporal-signal ablation and the question-aware compressor were run only in the ranking study, not in the generative pipeline. The ranking results say compression itself is cheap, but we did not verify this with generated answers. The auxiliary contrastive loss from the proposal was not run.
   \item \textbf{Branching.} After the gate, all runs were launched from \texttt{main} rather than from one branch per experiment. Every row of \texttt{results/runs.csv} records the exact commit it ran on.
 \end{itemize}
 
 \section{Conclusion}
 
-Per-frame compression of a VLM's visual memory works for frame retrieval in the coarse sense: 1\% to 4\% of the visual tokens keeps about 60\% of a full fine-tune's localization, and the compressed tokens demonstrably carry visual information. It does not work in the fine sense: exact answers suffer, temporal questions suffer most, and neither a learned compressor nor more memory tokens close the gap. The next step is the uncompressed control trained with our recipe, which would tell us whether the remaining gap comes from compression or from training budget, followed by compressors that see neighbouring frames so that temporal relations survive. We also recommend that FindingDory results report a span-aware metric, since relaxed accuracy can be inflated by wide predictions.
+Per-frame compression of a VLM's visual memory works for frame retrieval in the coarse sense: 1\% to 4\% of the visual tokens keeps about 60\% of a full fine-tune's localization, and the compressed tokens demonstrably carry visual information. It does not work in the fine sense: exact answers suffer, temporal questions suffer most, and neither a learned compressor nor more memory tokens close the gap. The ranking study suggests the gap is not caused by compression, since an uncompressed grid does no better, and that the useful extra signal is the question itself. The next steps are to train the generative model with a larger budget and at B1's resolution, to give compressors access to neighbouring frames so that temporal relations survive, and to find a middle ground between write-once memory and question-conditioned compression. We also recommend that FindingDory results report a span-aware metric, since relaxed accuracy can be inflated by wide predictions.
 
 \begin{thebibliography}{9}\small
-\bibitem{findingdory} FindingDory benchmark. Dataset \texttt{yali30/findingdory}, subsampled release \texttt{yali30/findingdory-subsampled-96}, and training code \url{https://github.com/findingdory-benchmark/findingdory-train}, 2025.
+\bibitem{findingdory} K. Yadav, Y. Ali, G. Gupta, Y. Gal, Z. Kira. FindingDory: A benchmark to evaluate memory in embodied agents. arXiv:2506.15635, 2025. Data: \texttt{yali30/findingdory-subsampled-96}; code: \url{https://github.com/findingdory-benchmark/findingdory-train}.
 \bibitem{qwen25vl} Qwen Team. Qwen2.5-VL technical report. arXiv:2502.13923, 2025.
 \bibitem{perceiver} A. Jaegle, F. Gimeno, A. Brock, A. Zisserman, O. Vinyals, J. Carreira. Perceiver: General perception with iterative attention. ICML, 2021.
 \bibitem{blip2} J. Li, D. Li, S. Savarese, S. Hoi. BLIP-2: Bootstrapping language-image pre-training with frozen image encoders and large language models. ICML, 2023.
