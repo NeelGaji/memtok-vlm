@@ -6,3 +6,9 @@ main-s0,main,46fb1d1,configs/main.yaml,0,4,perceiver,2,16038,val_eval_1k,0.059,0
 cblind-s0,main,46fb1d1,configs/ctrl_blind.yaml,0,4,perceiver-blind,2,16038,val_eval_1k,0.036,0.27785686327924963,0.491,384,870.216,1.863,NVIDIA A100-SXM4-40GB
 pool-s0,main,46fb1d1,configs/abl_meanpool.yaml,0,4,meanpool,2,16038,val_eval_1k,0.067,0.3574943109092932,0.058,384,870.216,1.829,NVIDIA A100-SXM4-40GB
 b1,main,46fb1d1,yali30/findingdory-qwen2.5-VL-3B-finetuned,,,video-96f,,0,val_eval_1k,0.167,0.5191943796813459,0.0,9216.0,9258.216,,NVIDIA A100-SXM4-40GB
+main-s1,main,88c54d5,configs/main.yaml,1,4,perceiver,2,16038,val_eval_1k,0.083,0.3860065725080778,0.038,384,870.216,1.862,NVIDIA A100-SXM4-40GB
+main-s2,main,88c54d5,configs/main.yaml,2,4,perceiver,2,16038,val_eval_1k,0.068,0.3987907922807817,0.084,384,870.216,1.865,NVIDIA A100-SXM4-40GB
+pool-s2,main,88c54d5,configs/abl_meanpool.yaml,2,4,meanpool,2,16038,val_eval_1k,0.075,0.35217610350635814,0.07,384,870.216,1.816,NVIDIA A100-SXM4-40GB
+pool-s1,main,88c54d5,configs/abl_meanpool.yaml,1,4,meanpool,2,16038,val_eval_1k,0.071,0.3610866267231645,0.056,384,870.216,1.835,NVIDIA A100-SXM4-40GB
+m1-s0,main,88c54d5,configs/abl_m1.yaml,0,1,perceiver,2,16038,val_eval_1k,0.083,0.40785738806335353,0.061,96,582.216,1.326,NVIDIA A100-SXM4-40GB
+m16-s0,main,88c54d5,configs/abl_m16.yaml,0,16,perceiver,2,16038,val_eval_1k,0.083,0.40697729950470546,0.055,1536,2022.216,4.122,NVIDIA A100-SXM4-40GB
