@@ -1,0 +1,181 @@
+\documentclass[10pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{charter}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\setlist{itemsep=2pt, topsep=3pt}
+\captionsetup{font=small, labelfont=bf}
+
+\title{\textbf{memtok-vlm: How Much Visual Memory Does a VLM Need\\to Find Frames in a Robot's Day?}}
+\author{Neel Gajiwala\\NYU Tandon, Deep Learning Project 3\\\url{https://github.com/NeelGaji/memtok-vlm}}
+\date{December 22, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We compress the visual memory of Qwen2.5-VL-3B on the FindingDory benchmark, where a model watches 96 frames of a robot's day and must answer with the frame indices the robot should return to. A small Perceiver squeezes each frame's 64 vision tokens into $M$ memory tokens, and a LoRA-tuned LLM answers from that compressed history. With 384 visual tokens per question (24 times fewer than the authors' fine-tuned model) we keep 61\% of its frame-overlap IoU and 63\% of its first-frame hit rate, and a blind control that sees no pixels scores 3.5 times lower, so the memory carries real visual content. Three results did not go the way we expected. A learned compressor is no better than mean-pooling. Accuracy is flat from $M=1$ to $M=16$, so one token per frame (96 visual tokens, about 1\% of the baseline) works as well as sixteen. And the benchmark's relaxed metric can be gamed: a model with no visual input scores higher on it than our main model by predicting long spans of frames. We report span-aware metrics alongside the official ones and show that temporal questions lose the most under compression.
+\end{abstract}
+
+\section{Introduction}
+
+A robot or a pair of camera glasses that remembers its day needs a memory that stays small. Today's video language models handle long video by feeding every frame's vision tokens to the language model, which costs thousands of tokens per question and grows with video length. FindingDory \cite{findingdory} makes this concrete: a simulated robot spends a day picking and placing objects, and the model is asked questions such as ``navigate to the receptacle you interacted with right before the kettle.'' The answer is a list of frame indices, one inner list per goal. The authors fine-tune Qwen2.5-VL-3B \cite{qwen25vl} on 96 subsampled frames, which uses 9,216 visual tokens per question.
+
+We ask how much of that memory is actually needed. Our research question, fixed in the proposal before any training, was: \emph{how much frame-retrieval accuracy does a learned memory compressor keep at a small fraction of the visual context, and which task types break first?}
+
+Our contributions are:
+\begin{itemize}
+  \item A two-stage pipeline that compresses frozen Qwen2.5-VL frame features into $M$ tokens per frame with a Perceiver \cite{perceiver}, splices them into the LLM between frame-index text tags, and trains the compressor and a LoRA adapter \cite{lora}. At $M=4$ it keeps about 60\% of the fine-tuned baseline's localization ability at 4\% of the visual tokens.
+  \item Controls that show where the accuracy comes from: a blind model with zeroed input features, a mean-pool compressor, and a sweep over $M \in \{1, 4, 16\}$. The learned compressor matches mean-pooling, and token count barely matters in this range.
+  \item A metric finding. FindingDory's relaxed accuracy rewards wide predictions; the blind control predicts 44 frames on average against about 9 true frames and beats our main model on that metric. We add two span-aware metrics, IoU and first-frame hit, that put the models in the order one would expect.
+  \item A failure analysis by question type. Temporal questions keep only 46\% of the baseline's IoU, against 76\% for multi-goal questions.
+\end{itemize}
+
+\section{Related work}
+
+\textbf{Long video in VLMs.} Qwen2.5-VL \cite{qwen25vl} encodes video frames with a ViT and a patch merger and feeds all resulting tokens to the LLM. FindingDory \cite{findingdory} evaluates this setting for embodied memory and releases a 96-frame subsampled version of its data along with a fine-tuned checkpoint, which we use as our upper reference.
+
+\textbf{Token compression.} Learned query bottlenecks are a standard way to shorten visual input: the Perceiver \cite{perceiver} cross-attends a small set of latent queries to a large input, and BLIP-2's Q-Former \cite{blip2} uses the same idea to bridge a frozen image encoder and a frozen LLM. LLaMA-VID \cite{llamavid} pushes this to two tokens per frame for long video. Our compressor is a Perceiver of this kind applied per frame, and our main question is whether it beats the simplest alternative, average pooling.
+
+\textbf{Parameter-efficient tuning.} We adapt the LLM with LoRA \cite{lora} and keep the vision tower frozen; frame features are precomputed once.
+
+\section{Method}
+
+\textbf{Frame features.} Each of the 96 frames is resized to $224 \times 224$ and encoded on its own by the frozen Qwen2.5-VL-3B vision tower (ViT plus patch merger). This gives an $8 \times 8$ grid of 64 tokens of width 2,048 per frame, stored once per episode as a $[96, 64, 2048]$ fp16 tensor. The fixed size makes compression ratios exact: $M$ tokens per frame is a factor $64/M$.
+
+\textbf{Compressor.} The main model is a two-block Perceiver: input LayerNorm and a projection to width 1,024 with a learned 2D position embedding, $M$ learned queries, and per block a cross-attention from queries to the frame's tokens, self-attention among queries and an MLP (8 heads, pre-norm). A final projection back to 2,048 and a learned gain, initialised so output RMS matches the raw features, produce $M$ memory tokens per frame (37M trainable parameters). A learned timestep embedding is added to every token of frame $t$. The mean-pool control replaces the Perceiver with adaptive average pooling of the $8\times8$ grid to $\sqrt{M}\times\sqrt{M}$ followed by LayerNorm, a linear layer and the same gain (4M parameters). Each frame is compressed independently of the question, as a wearable writing memory in real time would have to.
+
+\textbf{Prompt.} The user turn contains \texttt{0:} followed by frame 0's $M$ memory tokens, then \texttt{1:} and frame 1's tokens, up to frame 95, then the question. Memory tokens are placeholders in the token sequence whose embeddings are replaced by compressor outputs. The text tags let the LLM copy indices into its answer and cost about three tokens per frame; all context sizes we report include them.
+
+\textbf{Training.} Stage 1 trains only the compressor and timestep embedding with the LLM frozen (1 epoch, learning rate $10^{-4}$). Stage 2 continues the compressor at $5\times10^{-5}$ and adds LoRA with rank 16 and $\alpha=32$ on all attention and MLP projections of the LLM (1 epoch, $10^{-4}$). Both stages use AdamW, cosine decay with 3\% warmup, gradient clipping at 1.0 and an effective batch of 16. The loss covers only the answer tokens. One full run (both stages and evaluation) takes about 2.2 hours on one A100-40GB at about 6,500 tokens per second.
+
+\textbf{Decoding.} Greedy decoding with a KV cache, batched 32 questions at a time with left alignment, up to 320 new tokens.
+
+\section{Experimental setup}
+
+\textbf{Data.} We use the subsampled release (\url{yali30/findingdory-subsampled-96}): 1,478 training episodes with 79,218 questions over 55 tasks and 100 validation episodes with 5,876 questions over 60 tasks. We train on \texttt{train\_16k} (16,038 questions from 300 whole episodes, stratified so all 55 tasks appear) and evaluate on \texttt{val\_eval\_1k} (1,000 validation questions stratified by task, covering all 100 validation episodes). Episodes never overlap between training and evaluation.
+
+\textbf{Baselines.} B0 is zero-shot Qwen2.5-VL-3B-Instruct on 16 raw frames. B1 is the authors' fine-tuned checkpoint on all 96 frames at $360\times420$, with the authors' own prompt (the question alone) and their 512-token generation limit.
+
+\textbf{Metrics.} Exact accuracy is the official string match of the full answer. Relaxed accuracy is the official relaxed match. Because relaxed accuracy turned out to reward wide predictions (Section~\ref{sec:metric}), we add two span-aware metrics computed on the set of predicted frames $P$ and true frames $T$ of each question: IoU $|P\cap T| / |P\cup T|$, and first-frame hit, whether the first predicted frame lies in $T$, which is where a robot following the answer would go first. Every question counts, and an unparseable answer scores zero on every metric, so a model cannot gain by failing on hard questions.
+
+\textbf{Seeds.} The main model and the mean-pool control use three seeds (0, 1, 2); we report mean and standard deviation. The $M$ sweep and the blind control use seed 0.
+
+\section{Data findings that changed the pipeline}
+\label{sec:data}
+
+Four things in the data would have silently broken the results had we not checked them first.
+\begin{enumerate}
+  \item \textbf{Two index spaces.} The parent dataset's answers use original long-video frame numbers (for example 159 to 237), while the subsampled release uses positions 0 to 95. The two also differ in row counts. We take questions and answers from the subsampled release only, and verified on worked examples that its positions land on frames whose original numbers fall inside the parent's answer.
+  \item \textbf{The printed frame number is not the position.} Every frame shows a number in its corner, but it is the original long-video id, not 0 to 95. Our model receives positions as text tags and never needs it; a prompt that tells a zero-shot model to read it sends that model to the wrong numbers.
+  \item \textbf{A ``not in video'' sentinel.} About 4.6\% of training answers contain \texttt{[-1]}, meaning the target never appears on camera. Task 30 is \texttt{[[-1]]} in every episode, so every trained model gets it right for free; excluding it moves all models by about one point and changes no conclusion.
+  \item \textbf{Answers are long.} A third of answers exceed 64 tokens (90th percentile 148, maximum 299 on validation). The 64-token limit we first planned cut those answers off and made every model look broken, so we raised it to 320.
+\end{enumerate}
+
+\section{Results}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrccccc}
+\toprule
+Model & Visual tokens & Exact & Relaxed & Parse fail & IoU & First hit \\
+\midrule
+B0, zero-shot (16 frames) & 1,536 & 0.000 & 0.000 & 0.004 & -- & -- \\
+B1, authors' fine-tune & 9,216 & \textbf{0.167} & \textbf{0.519} & 0.000 & \textbf{0.496} & \textbf{0.565} \\
+\midrule
+Learned, $M=4$ (3 seeds) & 384 & 0.070 $\pm$ .012 & 0.395 $\pm$ .008 & 0.080 & 0.304 $\pm$ .025 & 0.358 $\pm$ .029 \\
+Mean-pool, $M=4$ (3 seeds) & 384 & 0.071 $\pm$ .004 & 0.357 $\pm$ .004 & 0.061 & 0.301 $\pm$ .003 & 0.358 $\pm$ .015 \\
+Blind control & 384 & 0.036 & 0.278 & 0.491 & 0.087 & 0.093 \\
+\midrule
+Learned, $M=1$ & 96 & 0.083 & 0.408 & 0.061 & 0.318 & 0.367 \\
+Learned, $M=16$ & 1,536 & 0.083 & 0.407 & 0.055 & 0.327 & 0.370 \\
+\bottomrule
+\end{tabular}
+\caption{Results on \texttt{val\_eval\_1k} (1,000 questions from 100 unseen episodes). Visual tokens are per question; our models add about 300 tokens of frame tags, for 870 tokens of context against 9,258 for B1. Unparseable answers score zero on every metric.}
+\label{tab:main}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.47\linewidth]{figures/tokens_vs_iou.pdf}\hfill
+\includegraphics[width=0.47\linewidth]{figures/per_category_iou.pdf}
+\caption{Left: IoU against visual tokens per question (log scale). Accuracy is flat from 96 to 1,536 tokens and well below B1 at 9,216; error bars are one standard deviation over three seeds. Right: IoU by question category; percentages give the learned model's share of B1.}
+\label{fig:main}
+\end{figure}
+
+Table~\ref{tab:main} and Figure~\ref{fig:main} summarise the results.
+
+\textbf{Compression keeps most of the ``where'' but little of the ``exactly which.''} With 384 visual tokens the learned model keeps 61\% of B1's IoU and 63\% of its first-frame hit rate, at 4\% of B1's visual tokens. Exact accuracy falls further, to 42\% of B1, because an exact match requires every index of every goal to be right.
+
+\textbf{The memory carries visual content.} The blind control, trained identically but with all input features set to zero, keeps every trainable parameter and can learn answer formats and index priors. It still scores 3.5 times lower on IoU (0.087) and 3.8 times lower on first-frame hit. The same gap was visible at the start of the project in our go/no-go gate: on held-out episodes the blind model's loss was 23\% higher than the real model's (Appendix~\ref{app:gate}).
+
+\textbf{A learned compressor does not beat mean-pooling.} Over three seeds the two are indistinguishable on IoU (0.304 vs 0.301) and identical on first-frame hit (0.358). The learned model is ahead on relaxed accuracy, but it also predicts wider spans (17.4 frames vs 16.6), and Section~\ref{sec:metric} shows why that metric favours width. At this budget, the 37M-parameter Perceiver buys nothing over a 4M-parameter pooling layer.
+
+\textbf{Token count barely matters.} One token per frame (96 visual tokens, about 1\% of B1's) scores 0.318 IoU, four tokens 0.304 and sixteen 0.327, all within the seed spread of the $M=4$ runs. Whatever limits accuracy here is not the size of the memory. The likely candidates are the $224\times224$ input resolution, which is below B1's, and the small training budget (16k questions, one epoch per stage) next to the authors' full fine-tune.
+
+\textbf{Temporal questions break first.} Figure~\ref{fig:main} (right) splits results by the dataset's three categories. The learned model keeps 76\% of B1's IoU on multi-goal questions and 67\% on single-goal spatial questions, but only 46\% on single-goal temporal ones, which ask about order and time of day (``the receptacle you visited right before\dots''). Compressing each frame on its own preserves what is in a frame better than how frames relate in time, even with a timestep embedding and text tags. Exact accuracy on multi-goal questions is near zero for every model, B1 included (0.053), so the high multi-goal IoU reflects overlap with large target sets rather than full solutions.
+
+\subsection{Relaxed accuracy rewards wide predictions}
+\label{sec:metric}
+
+On the 509 questions where all four trained models produce a parseable answer, the blind control reaches 0.546 relaxed accuracy against 0.436 for our learned model, despite seeing no pixels. The reason is span width: the blind model predicts 43.9 frames on average where the truth is about 9, so its long runs of indices overlap the target often enough to count. Its IoU on the same questions is 0.170 against 0.310 for the learned model, and its first-frame hit is 0.183 against 0.361. We therefore treat IoU and first-frame hit as our primary metrics and report relaxed accuracy for comparability only. Any FindingDory comparison that relies on relaxed accuracy alone should report prediction width next to it.
+
+\subsection{Measurement noise}
+
+Batched greedy decoding is 15 times faster than decoding one question at a time, but it is not bit-identical in bf16: on 200 held-out questions, 145 outputs matched exactly and the rest diverged late in long answers, where the top two tokens are nearly tied. Scores moved by at most one point (exact 0.020 vs 0.025, relaxed 0.267 vs 0.276). All our models are scored with the same batched decoder, so comparisons between them are fair, but differences below about one point are within decoding noise and we do not claim them.
+
+\section{Limitations and deviations from the plan}
+
+\begin{itemize}
+  \item \textbf{Blind control definition.} The proposal defined the blind control as replacing memory tokens with zeros. With the LLM frozen in stage 1 that leaves no trainable parameter on the loss path, so training fails. We instead zero the compressor's input features, which keeps its learned queries, biases and timestep embedding trainable. This is a stricter test of whether visual content is used.
+  \item \textbf{Single seeds.} The $M$ sweep and the blind control use one seed. The $M=1$ and $M=16$ differences from $M=4$ are within the three-seed spread at $M=4$, so we read the sweep as flat rather than ranking its points.
+  \item \textbf{B1 input pipeline.} The authors' evaluation passes the video file at one frame per second; we pass the 96 decoded frames as a frame list with the same pixel budget and prompt. Our B1 numbers may therefore differ somewhat from the paper's.
+  \item \textbf{Runs not completed.} The uncompressed control (64 tokens per frame with our recipe), the query-aware compressor, the temporal-signal ablation and the auxiliary contrastive loss from the proposal were not run within the deadline. Without the uncompressed control we cannot separate the cost of compression from the cost of our smaller training recipe; the gap to B1 bundles both.
+  \item \textbf{Branching.} After the gate, all runs were launched from \texttt{main} rather than from one branch per experiment. Every row of \texttt{results/runs.csv} records the exact commit it ran on.
+\end{itemize}
+
+\section{Conclusion}
+
+Per-frame compression of a VLM's visual memory works for frame retrieval in the coarse sense: 1\% to 4\% of the visual tokens keeps about 60\% of a full fine-tune's localization, and the compressed tokens demonstrably carry visual information. It does not work in the fine sense: exact answers suffer, temporal questions suffer most, and neither a learned compressor nor more memory tokens close the gap. The next step is the uncompressed control trained with our recipe, which would tell us whether the remaining gap comes from compression or from training budget, followed by compressors that see neighbouring frames so that temporal relations survive. We also recommend that FindingDory results report a span-aware metric, since relaxed accuracy can be inflated by wide predictions.
+
+\begin{thebibliography}{9}\small
+\bibitem{findingdory} FindingDory benchmark. Dataset \texttt{yali30/findingdory}, subsampled release \texttt{yali30/findingdory-subsampled-96}, and training code \url{https://github.com/findingdory-benchmark/findingdory-train}, 2025.
+\bibitem{qwen25vl} Qwen Team. Qwen2.5-VL technical report. arXiv:2502.13923, 2025.
+\bibitem{perceiver} A. Jaegle, F. Gimeno, A. Brock, A. Zisserman, O. Vinyals, J. Carreira. Perceiver: General perception with iterative attention. ICML, 2021.
+\bibitem{blip2} J. Li, D. Li, S. Savarese, S. Hoi. BLIP-2: Bootstrapping language-image pre-training with frozen image encoders and large language models. ICML, 2023.
+\bibitem{llamavid} Y. Li, C. Wang, J. Jia. LLaMA-VID: An image is worth 2 tokens in large language models. ECCV, 2024.
+\bibitem{lora} E. J. Hu, Y. Shen, P. Wallis, Z. Allen-Zhu, Y. Li, S. Wang, L. Wang, W. Chen. LoRA: Low-rank adaptation of large language models. ICLR, 2022.
+\end{thebibliography}
+
+\appendix
+\section{Go/no-go gate}
+\label{app:gate}
+
+Before committing to the full plan we trained stage 1 only on 1,000 questions (19 episodes) and checked four conditions. All passed.
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+Check & Condition & Result \\
+\midrule
+G1 & Custom embeddings run through Qwen; gradients reach only the compressor & pass \\
+G2 & Last-50-step loss at most 0.7 times first-50-step loss & 0.494 to 0.302 (0.61) \\
+G3 & Blind loss at least 5\% above real loss, on training and held-out episodes & 1.32 train, 1.23 held-out \\
+G4 & Throughput and memory measured & 6,541 tokens/s, 9.3 GB peak \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Reproduction}
+
+Code, configs, splits, verification report and all result tables are in the repository. On NYU HPC: \texttt{python -m memtok.data.download}, \texttt{python -m memtok.data.verify}, \texttt{python -m memtok.data.splits --seed 0}, then \texttt{sbatch scripts/slurm/extract.sbatch all}, \texttt{sbatch scripts/slurm/train.sbatch configs/main.yaml main-s0 0} (one per config and seed), and \texttt{python -m memtok.eval.summarize} for Table~\ref{tab:main}. Pinned versions: Python 3.10, torch 2.6.0, transformers 4.51.0.
+
+\end{document}

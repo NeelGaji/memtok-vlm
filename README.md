@@ -14,7 +14,7 @@ module load anaconda3            # or your cluster's conda module
 conda create -p $SCRATCH/envs/memtok python=3.10 -y && conda activate $SCRATCH/envs/memtok
 pip install -r requirements.txt
 python -c "import memtok; print('ok')"
-pytest -q tests                  # 17 tests, CPU only, tiny random Qwen (no downloads)
+pytest -q tests                  # 22 tests, CPU only, tiny random Qwen (no downloads)
 ```
 Edit `scripts/slurm/env.sh` once (module/conda lines; `--gres` lines in the sbatch files if your
 cluster needs a GPU type). `myquota` first: features are 25.2 MB per episode.
@@ -73,3 +73,27 @@ scripts/slurm/           env.sh + sbatch files
 - Compressor gain is initialised from the first training batch so output RMS = raw feature RMS.
 - Blind runs zero the whole memory token (timestep embedding included); text tags stay.
 - Eval decodes one question at a time (batch 1); a test checks KV-cache decoding equals full recompute.
+
+## Results (val_eval_1k, 1,000 questions from 100 unseen episodes)
+
+| Model | Visual tokens | Exact | Relaxed | IoU | First hit |
+|---|---|---|---|---|---|
+| B1, authors' fine-tune | 9,216 | 0.167 | 0.519 | 0.496 | 0.565 |
+| Learned compressor, M = 4 (3 seeds) | 384 | 0.070 ± 0.012 | 0.395 ± 0.008 | 0.304 ± 0.025 | 0.358 ± 0.029 |
+| Mean-pool, M = 4 (3 seeds) | 384 | 0.071 ± 0.004 | 0.357 ± 0.004 | 0.301 ± 0.003 | 0.358 ± 0.015 |
+| Blind control | 384 | 0.036 | 0.278 | 0.087 | 0.093 |
+| Learned, M = 1 | 96 | 0.083 | 0.408 | 0.318 | 0.367 |
+| Learned, M = 16 | 1,536 | 0.083 | 0.407 | 0.327 | 0.370 |
+
+IoU and first hit penalize wide predictions; relaxed accuracy does not (the blind control predicts 44 frames on average).
+Full write-up: `docs/report/memtok_report.pdf` (LaTeX source and figure script in the same folder).
+Data checks: `docs/data_verification.md`. Per-task failure analysis: `docs/figures/`.
+
+## Reproduce the results table
+
+```bash
+python -m memtok.eval.summarize --group B1=b1 --group E-main=main-s0,main-s1,main-s2 \
+  --group A-pool=pool-s0,pool-s1,pool-s2 --group C-blind=cblind-s0 \
+  --group M1=m1-s0 --group M4=main-s0 --group M16=m16-s0 --out results/summary_val_eval_1k
+python docs/report/make_figures.py
+```
